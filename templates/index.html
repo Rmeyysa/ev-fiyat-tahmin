@@ -6,9 +6,9 @@
     <title>Ev Fiyatı Tahmin Uygulaması</title>
     <style>
         body { font-family: Arial, sans-serif; background-color: #f4f6f9; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
-        .card { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); width: 350px; text-align: center; }
-        input { width: 90%; padding: 10px; margin: 15px 0; border: 1px solid #ccc; border-radius: 6px; font-size: 16px; }
-        button { width: 96%; padding: 10px; background-color: #0066cc; color: white; border: none; border-radius: 6px; font-size: 16px; cursor: pointer; }
+        .card { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); text-align: center; width: 350px; }
+        input { width: 90%; padding: 10px; margin: 15px 0; border: 1px solid #ccc; border-radius: 6px; font-size: 15px; }
+        button { width: 96%; padding: 10px; background-color: #0066cc; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 16px; }
         button:hover { background-color: #004c99; }
         .result { margin-top: 20px; padding: 12px; background-color: #e8f4fd; border-radius: 6px; color: #004c99; font-weight: bold; }
     </style>
@@ -17,12 +17,12 @@
     <div class="card">
         <h2>Ev Fiyatı Tahmini</h2>
         <form method="POST">
-            <input type="number" name="metrekare" placeholder="Evin metrekaresini girin (örn: 120)" required min="10" step="any">
+            <input type="number" name="metrekare" placeholder="Evin metrekaresini girin (örn: 120)" required>
             <button type="submit">Fiyatı Tahmin Et</button>
         </form>
         {% if tahmin %}
         <div class="result">
-            {{ m2 }} m² için Tahmini Fiyat:<br>{{ tahmin }}
+            {{ metrekare }} m² için Tahmini Fiyat:<br>{{ tahmin }}
         </div>
         {% endif %}
     </div>
