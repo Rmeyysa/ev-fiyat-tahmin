@@ -15,11 +15,12 @@ model.fit(X, y)
 @app.route("/", methods=["GET", "POST"])
 def index():
     tahmin = None
+    metrekare = None
     if request.method == "POST":
         metrekare = float(request.form["metrekare"])
         sonuc = model.predict([[metrekare]])[0]
         tahmin = f"{sonuc:,.2f} Bin TL"
-    return render_template("index.html", tahmin=tahmin)
+    return render_template("index.html", tahmin=tahmin, metrekare=int(metrekare) if metrekare else None)
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 7860))
