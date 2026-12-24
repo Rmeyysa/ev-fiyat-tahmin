@@ -1,30 +1,236 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="tr" class="light">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Ev Fiyatı Tahmin Uygulaması</title>
-    <style>
-        body { font-family: Arial, sans-serif; background-color: #f4f6f9; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
-        .card { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); text-align: center; width: 350px; }
-        input { width: 90%; padding: 10px; margin: 15px 0; border: 1px solid #ccc; border-radius: 6px; font-size: 15px; }
-        button { width: 96%; padding: 10px; background-color: #0066cc; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 16px; }
-        button:hover { background-color: #004c99; }
-        .result { margin-top: 20px; padding: 12px; background-color: #e8f4fd; border-radius: 6px; color: #004c99; font-weight: bold; }
-    </style>
+    <title>Akıllı Ev Fiyat Tahmin Sistemi</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        tailwind.config = { darkMode: 'class' }
+    </script>
 </head>
-<body>
-    <div class="card">
-        <h2>Ev Fiyatı Tahmini</h2>
-        <form method="POST">
-            <input type="number" name="metrekare" placeholder="Evin metrekaresini girin (örn: 120)" required>
-            <button type="submit">Fiyatı Tahmin Et</button>
-        </form>
-        {% if tahmin %}
-        <div class="result">
-            {{ metrekare }} m² için Tahmini Fiyat:<br>{{ tahmin }}
+<body class="bg-slate-100 dark:bg-slate-900 text-slate-800 dark:text-slate-100 min-h-screen transition-colors duration-300">
+
+    <!-- Üst Menü -->
+    <nav class="bg-white/80 dark:bg-slate-800/80 backdrop-blur border-b border-slate-200 dark:border-slate-700 sticky top-0 z-10">
+        <div class="max-w-5xl mx-auto px-4 py-3 flex justify-between items-center">
+            <div class="flex items-center gap-2">
+                <span class="text-2xl">🏠</span>
+                <div>
+                    <h1 class="font-bold text-lg leading-tight">EmlakAI Tahmin</h1>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Docker + Flask + Scikit-Learn</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-3">
+                <span id="health-badge" class="text-xs px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300 font-medium">
+                    ● Servis Aktif
+                </span>
+                <button onclick="toggleDarkMode()" class="p-2 rounded-lg bg-slate-200 dark:bg-slate-700 hover:opacity-80 text-sm">
+                    🌙 / ☀️
+                </button>
+            </div>
         </div>
+    </nav>
+
+    <main class="max-w-5xl mx-auto px-4 py-8 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+        <!-- Sol Panel: Form -->
+        <section class="lg:col-span-5 bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700">
+            <h2 class="text-xl font-bold mb-1">Ev Özelliklerini Girin</h2>
+            <p class="text-sm text-slate-500 dark:text-slate-400 mb-6">Değerleri ayarlayıp anlık piyasa tahmini alın.</p>
+
+            <form method="POST" class="space-y-5">
+                <!-- Metrekare Slider -->
+                <div>
+                    <div class="flex justify-between text-sm font-medium mb-1">
+                        <label for="metrekare">Brüt Metrekare</label>
+                        <span class="text-indigo-600 dark:text-indigo-400 font-bold"><span id="m2-val">{{ girdi.metrekare }}</span> m²</span>
+                    </div>
+                    <input type="range" id="metrekare" name="metrekare" min="40" max="250" step="5"
+                           value="{{ girdi.metrekare }}"
+                           oninput="document.getElementById('m2-val').textContent = this.value"
+                           class="w-full accent-indigo-600 cursor-pointer">
+                    <div class="flex justify-between text-xs text-slate-400 mt-1">
+                        <span>40 m²</span><span>145 m²</span><span>250 m²</span>
+                    </div>
+                </div>
+
+                <!-- Oda Sayısı -->
+                <div>
+                    <label for="oda" class="block text-sm font-medium mb-1">Oda Sayısı</label>
+                    <select id="oda" name="oda" class="w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 px-3 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                        <option value="1" {% if girdi.oda == 1 %}selected{% endif %}>1+1</option>
+                        <option value="2" {% if girdi.oda == 2 %}selected{% endif %}>2+1</option>
+                        <option value="3" {% if girdi.oda == 3 %}selected{% endif %}>3+1</option>
+                        <option value="4" {% if girdi.oda == 4 %}selected{% endif %}>4+1</option>
+                        <option value="5" {% if girdi.oda == 5 %}selected{% endif %}>5+1</option>
+                    </select>
+                </div>
+
+                <!-- Bina Yaşı Slider -->
+                <div>
+                    <div class="flex justify-between text-sm font-medium mb-1">
+                        <label for="yas">Bina Yaşı</label>
+                        <span class="text-indigo-600 dark:text-indigo-400 font-bold"><span id="yas-val">{{ girdi.yas }}</span> Yıl</span>
+                    </div>
+                    <input type="range" id="yas" name="yas" min="0" max="30" step="1"
+                           value="{{ girdi.yas }}"
+                           oninput="document.getElementById('yas-val').textContent = this.value"
+                           class="w-full accent-indigo-600 cursor-pointer">
+                </div>
+
+                <!-- Konum -->
+                <div>
+                    <label for="konum" class="block text-sm font-medium mb-1">Konum / Semt Seviyesi</label>
+                    <select id="konum" name="konum" class="w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 px-3 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                        <option value="1" {% if girdi.konum == 1 %}selected{% endif %}>Ekonomik / Gelişen Bölge</option>
+                        <option value="2" {% if girdi.konum == 2 %}selected{% endif %}>Orta / Standart Semt</option>
+                        <option value="3" {% if girdi.konum == 3 %}selected{% endif %}>Merkezi / Prestijli Semt</option>
+                    </select>
+                </div>
+
+                <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 rounded-xl shadow-md transition">
+                    Fiyatı Tahmin Et
+                </button>
+            </form>
+        </section>
+
+        <!-- Sağ Panel: Sonuç ve Grafik -->
+        <section class="lg:col-span-7 space-y-6">
+            {% if sonuc %}
+            <div class="bg-gradient-to-br from-indigo-600 to-violet-700 text-white p-6 rounded-2xl shadow-lg">
+                <p class="text-indigo-100 text-sm font-medium">Tahmini Piyasa Değeri</p>
+                <div class="text-4xl font-extrabold mt-1 tracking-tight">
+                    {{ "{:,.0f}".format(sonuc.fiyat_tl).replace(",", ".") }} ₺
+                </div>
+                <div class="grid grid-cols-2 gap-4 mt-5 pt-4 border-t border-white/20 text-sm">
+                    <div>
+                        <span class="text-indigo-200 block text-xs">Tahmini Aralık (±%5)</span>
+                        <span class="font-semibold">
+                            {{ "{:,.0f}".format(sonuc.min_tl).replace(",", ".") }} ₺ - {{ "{:,.0f}".format(sonuc.max_tl).replace(",", ".") }} ₺
+                        </span>
+                    </div>
+                    <div>
+                        <span class="text-indigo-200 block text-xs">m² Birim Fiyatı</span>
+                        <span class="font-semibold">{{ "{:,.0f}".format(sonuc.birim_tl).replace(",", ".") }} ₺ / m²</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Grafik Kartı -->
+            <div class="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700">
+                <h3 class="font-bold text-sm mb-3">Metrekareye Göre Fiyat Eğrisi (Milyon ₺)</h3>
+                <canvas id="priceChart" height="140"></canvas>
+            </div>
+            {% else %}
+            <div class="bg-white dark:bg-slate-800 p-10 rounded-2xl shadow-sm border border-dashed border-slate-300 dark:border-slate-600 text-center">
+                <div class="text-4xl mb-3">📊</div>
+                <h3 class="font-bold text-lg">Tahmin Bekleniyor</h3>
+                <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                    Sol taraftan evin özelliklerini seçip <strong>Fiyatı Tahmin Et</strong> butonuna tıklayın.
+                </p>
+            </div>
+            {% endif %}
+
+            <!-- Son Tahminler -->
+            <div class="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700">
+                <div class="flex justify-between items-center mb-3">
+                    <h3 class="font-bold text-sm">Son Tahminleriniz</h3>
+                    <button onclick="clearHistory()" class="text-xs text-rose-500 hover:underline">Temizle</button>
+                </div>
+                <ul id="history-list" class="space-y-2 text-sm text-slate-600 dark:text-slate-300">
+                    <li class="text-xs text-slate-400">Henüz kayıtlı tahmin yok.</li>
+                </ul>
+            </div>
+
+            <!-- REST API Dokümantasyonu -->
+            <details class="bg-white dark:bg-slate-800 p-4 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 text-xs">
+                <summary class="font-bold cursor-pointer select-none">⚙️ Geliştiriciler İçin Bulut REST API (/api/predict)</summary>
+                <pre class="mt-3 p-3 rounded-lg bg-slate-900 text-emerald-400 overflow-x-auto">curl -X POST {{ request.url_root }}api/predict \
+  -H "Content-Type: application/json" \
+  -d '{"metrekare": 120, "oda": 3, "yas": 5, "konum": 2}'</pre>
+            </details>
+        </section>
+    </main>
+
+    <script>
+        // Karanlık Mod
+        if (localStorage.getItem('theme') === 'dark') {
+            document.documentElement.classList.add('dark');
+        }
+        function toggleDarkMode() {
+            document.documentElement.classList.toggle('dark');
+            localStorage.setItem('theme', document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+        }
+
+        // Sağlık Kontrolü (/health)
+        fetch('/health').then(r => r.ok ? null : Promise.reject()).catch(() => {
+            const b = document.getElementById('health-badge');
+            b.textContent = '● Bağlantı Hatası';
+            b.className = 'text-xs px-2.5 py-1 rounded-full bg-rose-100 text-rose-700 font-medium';
+        });
+
+        // Geçmiş Tahminler (localStorage)
+        function renderHistory() {
+            const list = document.getElementById('history-list');
+            const items = JSON.parse(localStorage.getItem('ev_history') || '[]');
+            if (!items.length) {
+                list.innerHTML = '<li class="text-xs text-slate-400">Henüz kayıtlı tahmin yok.</li>';
+                return;
+            }
+            list.innerHTML = items.map(i => `
+                <li class="flex justify-between items-center py-1.5 px-3 rounded-lg bg-slate-50 dark:bg-slate-700/50">
+                    <span>${i.m2} m² • ${i.oda}+1 • ${i.yas} yaş</span>
+                    <span class="font-bold text-indigo-600 dark:text-indigo-400">${i.fiyat} ₺</span>
+                </li>
+            `).join('');
+        }
+        function clearHistory() {
+            localStorage.removeItem('ev_history');
+            renderHistory();
+        }
+        renderHistory();
+
+        {% if sonuc %}
+        // Yeni tahmini geçmişe kaydet
+        (function() {
+            const items = JSON.parse(localStorage.getItem('ev_history') || '[]');
+            const yeni = {
+                m2: {{ girdi.metrekare }},
+                oda: {{ girdi.oda }},
+                yas: {{ girdi.yas }},
+                fiyat: "{{ '{:,.0f}'.format(sonuc.fiyat_tl).replace(',', '.') }}"
+            };
+            items.unshift(yeni);
+            localStorage.setItem('ev_history', JSON.stringify(items.slice(0, 5)));
+            renderHistory();
+        })();
+
+        // Chart.js Grafiği
+        new Chart(document.getElementById('priceChart'), {
+            type: 'line',
+            data: {
+                labels: {{ sonuc.m2_araligi | tojson }},
+                datasets: [{
+                    label: 'Tahmini Fiyat (Milyon ₺)',
+                    data: {{ sonuc.egri_fiyatlar | tojson }},
+                    borderColor: '#4f46e5',
+                    backgroundColor: 'rgba(79, 70, 229, 0.15)',
+                    fill: true,
+                    tension: 0.3
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { title: { display: true, text: 'Metrekare (m²)' } },
+                    y: { title: { display: true, text: 'Milyon ₺' } }
+                }
+            }
+        });
         {% endif %}
-    </div>
+    </script>
 </body>
 </html>
