@@ -81,5 +81,9 @@ def ai_analiz_uret(sehir_kod, metrekare, yas, konum, fiyat_tl):
     else:
         yorum = f"Bina yaşı veya konum faktörü nedeniyle pazarlık payı gözetilerek değerlendirilmeli."
 
-    return {
-        "tahmini_kira"
+   return {
+        "tahmini_kira": tahmini_kira,
+        "amortisman_yil": amortisman_yil,
+        "yatirim_skoru": skor,
+        "yorum": yorum
+    }
