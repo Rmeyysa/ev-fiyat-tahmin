@@ -60,7 +60,6 @@ def ai_analiz_uret(sehir_kod, metrekare, yas, konum, fiyat_tl):
     tahmini_kira = round(fiyat_tl * sehir["kira_orani"])
     amortisman_yil = round(fiyat_tl / (tahmini_kira * 12), 1)
 
-    # 100 üzerinden yatırım skoru
     skor = 72
     if yas <= 5:
         skor += 12
@@ -79,11 +78,125 @@ def ai_analiz_uret(sehir_kod, metrekare, yas, konum, fiyat_tl):
     elif skor >= 70:
         yorum = f"{sehir['ad']} için dengeli fiyat/performans oranına sahip, güvenli bir yatırım profili."
     else:
-        yorum = f"Bina yaşı veya konum faktörü nedeniyle pazarlık payı gözetilerek değerlendirilmeli."
+        yorum = "Bina yaşı veya konum faktörü nedeniyle pazarlık payı gözetilerek değerlendirilmeli."
 
-   return {
+    return {
         "tahmini_kira": tahmini_kira,
         "amortisman_yil": amortisman_yil,
         "yatirim_skoru": skor,
         "yorum": yorum
     }
+
+def tahmin_hesapla(metrekare, oda, yas, konum, sehir_kod="ankara", motor_kod="random_forest"):
+    sehir = SEHIRLER.get(sehir_kod, SEHIRLER["ankara"])
+    motor_bilgi = AI_MOTORLARI.get(motor_kod, AI_MOTORLARI["random_forest"])
+    model = motor_bilgi["model"]
+
+    baz_sonuc = max(500.0, float(model.predict([[metrekare, oda, yas, konum]])[0]))
+    fiyat_tl = baz_sonuc * 1000 * sehir["carpan"]
+    min_tl = fiyat_tl * 0.95
+    max_tl = fiyat_tl * 1.05
+    birim_tl = fiyat_tl / metrekare
+
+    karsilastirma = []
+    for kod, m in AI_MOTORLARI.items():
+        tahmin_m = max(500.0, float(m["model"].predict([[metrekare, oda, yas, konum]])[0])) * 1000 * sehir["carpan"]
+        karsilastirma.append({
+            "kod": kod,
+            "ad": m["ad"],
+            "fiyat_tl": round(tahmin_m),
+            "secili": kod == motor_kod
+        })
+
+    m2_araligi = [50, 75, 100, 125, 150, 175, 200, 225]
+    egri_fiyatlar = [
+        round((max(500.0, float(model.predict([[m, oda, yas, konum]])[0])) * sehir["carpan"]) / 1000, 2)
+        for m in m2_araligi
+    ]
+
+    ai_analiz = ai_analiz_uret(sehir_kod, metrekare, yas, konum, fiyat_tl)
+
+    return {
+        "fiyat_tl": round(fiyat_tl),
+        "min_tl": round(min_tl),
+        "max_tl": round(max_tl),
+        "birim_tl": round(birim_tl),
+        "sehir_ad": sehir["ad"],
+        "motor_ad": motor_bilgi["ad"],
+        "motor_aciklama": motor_bilgi["aciklama"],
+        "karsilastirma": karsilastirma,
+        "ai_analiz": ai_analiz,
+        "m2_araligi": m2_araligi,
+        "egri_fiyatlar": egri_fiyatlar,
+    }
+
+@app.route("/", methods=["GET", "POST"])
+def index():
+    sonuc = None
+    girdi = {
+        "metrekare": 110,
+        "oda": 3,
+        "yas": 5,
+        "konum": 2,
+        "sehir": "ankara",
+        "motor": "random_forest"
+    }
+
+    if request.method == "POST":
+        girdi["metrekare"] = int(request.form.get("metrekare", 110))
+        girdi["oda"] = int(request.form.get("oda", 3))
+        girdi["yas"] = int(request.form.get("yas", 5))
+        girdi["konum"] = int(request.form.get("konum", 2))
+        girdi["sehir"] = request.form.get("sehir", "ankara")
+        girdi["motor"] = request.form.get("motor", "random_forest")
+        sonuc = tahmin_hesapla(
+            girdi["metrekare"], girdi["oda"], girdi["yas"],
+            girdi["konum"], girdi["sehir"], girdi["motor"]
+        )
+
+    return render_template(
+        "index.html",
+        sonuc=sonuc,
+        girdi=girdi,
+        sehirler=SEHIRLER,
+        motorlar=AI_MOTORLARI
+    )
+
+@app.route("/api/predict", methods=["POST"])
+def api_predict():
+    data = request.get_json(silent=True) or {}
+    try:
+        metrekare = float(data.get("metrekare", 100))
+        oda = int(data.get("oda", 2))
+        yas = int(data.get("yas", 5))
+        konum = int(data.get("konum", 2))
+        sehir = str(data.get("sehir", "ankara")).lower()
+        motor = str(data.get("motor", "random_forest")).lower()
+
+        sonuc = tahmin_hesapla(metrekare, oda, yas, konum, sehir, motor)
+        return jsonify({
+            "status": "success",
+            "engine": sonuc["motor_ad"],
+            "city": sonuc["sehir_ad"],
+            "prediction": {
+                "price_tl": sonuc["fiyat_tl"],
+                "min_price_tl": sonuc["min_tl"],
+                "max_price_tl": sonuc["max_tl"],
+                "price_per_m2_tl": sonuc["birim_tl"]
+            },
+            "ai_insights": sonuc["ai_analiz"]
+        })
+    except (ValueError, TypeError):
+        return jsonify({"status": "error", "message": "Geçersiz parametre değeri."}), 400
+
+@app.route("/health", methods=["GET"])
+def health():
+    return jsonify({
+        "status": "ok",
+        "engines": list(AI_MOTORLARI.keys()),
+        "cities": list(SEHIRLER.keys())
+    }), 200
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", 7860))
+    app.run(host="0.0.0.0", port=port)
